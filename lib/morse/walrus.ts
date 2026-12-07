@@ -271,7 +271,17 @@ export async function publishVerdictToMorse(
   ]);
   const keypair = Ed25519Keypair.fromSecretKey(cfg.privateKey);
   const adapter = morse.KeypairAdapter.fromSecretKey(cfg.privateKey, suiClient);
-  const walrusWriter = morse.DefaultWalrusWriteAdapter.fromConfig({ network: cfg.network, suiClient }, keypair);
+  const uploadRelayHost =
+    process.env.MORSE_UPLOAD_RELAY?.trim() ||
+    (cfg.network === "testnet" ? "https://upload-relay.testnet.walrus.space" : "https://upload-relay.mainnet.walrus.space");
+  const walrusWriter = morse.DefaultWalrusWriteAdapter.fromConfig(
+    {
+      network: cfg.network,
+      suiClient,
+      uploadRelay: { host: uploadRelayHost, sendTip: { max: 1_000_000 } },
+    },
+    keypair,
+  );
 
   const entryName = `arc-${payload.arc.network}-${payload.arc.kind}-${payload.arc.marketId}-${Date.now()}`;
   const bytes = new TextEncoder().encode(JSON.stringify(payload, null, 2));

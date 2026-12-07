@@ -25,7 +25,7 @@ import {
 } from "../../lib/morse/walrus";
 import { sealBundle, type VerdictBundle } from "../../lib/verdict-bundle";
 
-const ARC_TESTNET_RPC = process.env.ARC_RPC?.trim() || "https://rpc.testnet.arc.network";
+const ARC_TESTNET_RPC = process.env.ARC_RPC?.trim() || "https://rpc.testnet.arc.io";
 const ARC_TESTNET_POOL = (process.env.MIMIR_POOL_ADDRESS?.trim() || "0x4a846757db42d258ea30b29a53dac025207846fd") as Address;
 const ARC_TESTNET_EXPLORER = "https://testnet.arcscan.app";
 
