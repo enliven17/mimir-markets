@@ -67,9 +67,36 @@ function label(m: ArcMarket, e: Event): string {
 }
 
 const when = (at?: number) => (at ? new Date(at * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "");
+const MORSE_ENABLED = Boolean(process.env.NEXT_PUBLIC_MORSE_PUBLICATION_ID?.trim());
 
 export default function ArcActivity({ m, events, verdict }: { m: ArcMarket; events: Event[]; verdict: Verdict | null }) {
   const [open, setOpen] = useState(false);
+  const [walrusBusy, setWalrusBusy] = useState(false);
+  const [walrusReceipt, setWalrusReceipt] = useState<{ entryId: number; blobId: string; suiscanObjectUrl: string } | null>(null);
+  const [walrusErr, setWalrusErr] = useState<string | null>(null);
+
+  const archiveToWalrus = async () => {
+    setWalrusBusy(true);
+    setWalrusErr(null);
+    try {
+      const res = await fetch("/api/morse/archive", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: m.kind, marketId: m.marketId }),
+      });
+      const json = (await res.json()) as {
+        success?: boolean;
+        data?: { entryId: number; blobId: string; suiscanObjectUrl: string };
+        error?: string;
+      };
+      if (!res.ok || !json.success || !json.data) throw new Error(json.error || `HTTP ${res.status}`);
+      setWalrusReceipt(json.data);
+    } catch (err) {
+      setWalrusErr(err instanceof Error ? err.message : "Failed to archive on Walrus");
+    } finally {
+      setWalrusBusy(false);
+    }
+  };
   return (
     <section aria-label="On-chain activity" className="grid gap-4">
       {verdict ? (
@@ -97,6 +124,25 @@ export default function ArcActivity({ m, events, verdict }: { m: ArcMarket; even
             The hash on chain is the sha256 of this bundle in canonical form (lib/verdict-bundle.ts), so anyone can check the oracle did not change its
             reasons after the fact.
           </p>
+          {MORSE_ENABLED && (m.chain ?? "arc") === "arc" ? (
+            <div className="flex flex-wrap items-center gap-3 border-t border-line pt-2.5">
+              {walrusReceipt ? (
+                <a href={walrusReceipt.suiscanObjectUrl} target="_blank" rel="noreferrer" className="font-mono text-[12px] text-win hover:underline">
+                  ✓ Archived on Walrus via Morse (Entry #{walrusReceipt.entryId} · {short(walrusReceipt.blobId)}) <ExternalMark />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  disabled={walrusBusy}
+                  onClick={() => void archiveToWalrus()}
+                  className="rounded-full border border-line px-3.5 py-1 text-[12px] text-cream hover:border-coral disabled:opacity-60"
+                >
+                  {walrusBusy ? "Archiving to Walrus…" : "Archive bundle on Walrus (Morse)"}
+                </button>
+              )}
+              {walrusErr ? <span className="text-[12px] text-danger">{walrusErr}</span> : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
 

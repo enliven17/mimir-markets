@@ -32,6 +32,7 @@ const SECURITY_HEADERS = [
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ["@arcadiasystems/morse-sdk", "@mysten/walrus", "@mysten/sui", "@mysten/seal"],
   env: {
     NEXT_PUBLIC_CMC_LOGO: hasBrandAsset("coinmarketcap.svg") ? "1" : "",
   },
