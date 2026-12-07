@@ -18,12 +18,12 @@ const docsMetadata = pageMeta({
   path: "/docs",
   title: "How Mimir works · Docs · Mimir Markets",
   description:
-    "How Mimir settles prediction markets on BNB Smart Chain: the oracle pipeline, Proof of Reasoning, Agent ID Sentinels, disputes, contract permissions, fees, risks and how to verify every verdict yourself.",
+    "How Mimir settles prediction markets on Arc: the oracle pipeline, Proof of Reasoning, disputes, contract permissions, fees, risks and how to verify every verdict yourself.",
 });
 
 const releaseShare = {
-  title: "Mimir Docs · Proof of Reasoning and Agent ID Sentinels",
-  description: "Every verdict commits a Merkle root over its reasoning. Any Agent ID holder can check it and dispute it. Read how.",
+  title: "Mimir Docs · Proof of Reasoning on Arc Mainnet",
+  description: "Every verdict commits a Merkle root over its reasoning. Native USDC stakes and gas on Arc Mainnet. Read how.",
   images: [{ url: "/og/product-update-2026-10.png", width: 1200, height: 630, alt: "Mimir docs" }],
 };
 
@@ -74,7 +74,9 @@ function docsFaq(chain: MarketChain) {
   return [
     {
       q: "Do I need a crypto wallet?",
-      a: `Yes: any EVM wallet. Its address is your account. On ${chain.name} you stake USDC (Binance-Peg USDC, 18 decimals) and pay gas in BNB.`,
+      a: chain.id === "arc"
+        ? `Yes: any EVM wallet. Its address is your account. On ${chain.name} you stake native USDC (18 decimals) and pay gas in USDC too.`
+        : `Yes: any EVM wallet. Its address is your account. On ${chain.name} you stake USDC and pay gas in ${chain.gas.symbol}.`,
     },
     {
       q: "What if the oracle is wrong?",
@@ -89,8 +91,8 @@ function docsFaq(chain: MarketChain) {
       a: "Seven days after the deadline (or after the last proposal or dispute) anyone can call refundExpired. An unresolved market refunds in full. Stakes never depend on Mimir staying online.",
     },
     {
-      q: "What about Base and Arc?",
-      a: "BNB Smart Chain is the default. Base is wound down and Arc is legacy; their contracts keep the same escape hatch, so open positions there can always leave.",
+      q: "What about other chains?",
+      a: `${chain.name} is the primary network. Older deployments keep the same escape hatch, so open positions there can always leave.`,
     },
     {
       q: "Is this real money?",
@@ -102,25 +104,30 @@ function docsFaq(chain: MarketChain) {
 }
 
 export default function DocsPage() {
+  const primary = MARKET_CHAINS.chains[MARKET_CHAINS.defaultChain];
+  const isArc = primary.id === "arc";
   const bsc = MARKET_CHAINS.chains.bsc;
-  const testnet = bsc.network === "testnet";
-  const faq = docsFaq(bsc);
+  const testnet = primary.network === "testnet";
+  const faq = docsFaq(primary);
   const agentId = bscAgentIdAddress(bsc.network);
-  const chainCopy = { name: bsc.name, gas: bsc.gas.symbol, explorer: bsc.explorerName };
-  const minStake = (Number(bsc.contracts.minStakeWei) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 6 });
-  const legacy = (["base", "arc"] as const).map((id) => MARKET_CHAINS.chains[id]).filter((c) => c.contracts.mimirV3 || c.contracts.mimirPool);
+  const chainCopy = { name: primary.name, gas: primary.gas.symbol, explorer: primary.explorerName };
+  const minStake = (Number(primary.contracts.minStakeWei) / 1e18).toLocaleString("en-US", { maximumFractionDigits: 6 });
+  const legacy = (["arc", "base", "bsc"] as const)
+    .filter((id) => id !== primary.id)
+    .map((id) => MARKET_CHAINS.chains[id])
+    .filter((c) => c.contracts.mimirV3 || c.contracts.mimirPool);
 
   return (
     <article className="grid grid-cols-[minmax(0,1fr)] gap-6 sm:gap-8">
       <JsonLd data={[faqPage(faq), breadcrumbs([{ name: "Docs", path: "/docs" }])]} />
       <header className="grid gap-3">
         <p className="m-0 font-mono text-[12px] uppercase tracking-[0.2em] text-coral">
-          Docs · {bsc.name}
+          Docs · {primary.name}
         </p>
         <h1 className="m-0 font-display text-app-h1 text-cream">How Mimir works</h1>
         <p className="m-0 max-w-[64ch] text-[15px] leading-relaxed text-muted">
           Prediction markets settled by an AI oracle that shows its work. You stake USDC from your own wallet. At the deadline the
-          oracle proposes a verdict and commits a Merkle root over its reasoning. Anyone can re-check it, Agent ID holders can dispute
+          oracle proposes a verdict and commits a Merkle root over its reasoning. Anyone can re-check it, participants can dispute
           it, and the contract pays the winners.
         </p>
         <Callout tone="risk" title="Risk notice">
@@ -155,26 +162,26 @@ export default function DocsPage() {
           <Section id="overview" eyebrow="01" title="Overview">
             <p className="m-0">
               A market is one verifiable question, a deadline and a resolution source (a URL the oracle reads). Your wallet holds your
-              money; two contracts on {bsc.name} hold every stake; Mimir&apos;s backend indexes the chain and runs the oracle. Every
-              stake, proposal, dispute and payout is a transaction you can open on {bsc.explorerName}.
+              money; two contracts on {primary.name} hold every stake; Mimir&apos;s backend indexes the chain and runs the oracle. Every
+              stake, proposal, dispute and payout is a transaction you can open on {primary.explorerName}.
             </p>
             <SystemDiagram chain={chainCopy} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Card title="VS (default)">
                 The creator backs one side; challengers take the other and, if they win, split the creator&apos;s stake pro rata.
                 Challengers together can stake at most <strong className="text-cream">5×</strong> the creator&apos;s stake. Contract:{" "}
-                <C>MimirV3Erc20</C>.
+                <C>{isArc ? "MimirV3" : "MimirV3Erc20"}</C>.
               </Card>
               <Card title="Pool">
                 Two-sided pari-mutuel: anyone stakes either side; winners split the losing side pro rata. One side empty, a draw or an
-                unresolvable result refunds everyone. Contract: <C>MimirPoolErc20</C>.
+                unresolvable result refunds everyone. Contract: <C>{isArc ? "MimirPool" : "MimirPoolErc20"}</C>.
               </Card>
             </div>
             <Facts
               rows={[
                 ["Account", "Your EVM wallet address. Mimir never holds your key; every action is a transaction you sign."],
-                ["Stake token", `USDC on ${bsc.name} (Binance-Peg USDC, 18 decimals). Gas in ${bsc.gas.symbol}.`],
-                ["Approvals", "This USDC has no permit: each stake approves the exact amount, then calls the contract."],
+                ["Stake token", isArc ? `Native USDC on ${primary.name} (18 decimals). Gas is paid in USDC too.` : `USDC on ${primary.name}. Gas in ${primary.gas.symbol}.`],
+                ["Approvals", isArc ? "None: stakes are sent natively with the transaction (msg.value)." : "Each stake approves the exact amount, then calls the contract."],
                 ["Minimum stake", `${minStake} USDC (fixed at deploy)`],
                 ["Staking closes", "60 seconds before the deadline, or earlier at a lock the creator or owner sets (e.g. kickoff)"],
                 ["Before you sign", "The stake box shows what you risk, the fee, and what you can win: “at most” for VS, “if it closed now” for pools."],
@@ -323,10 +330,10 @@ SENTINEL_PRIVATE_KEY=0x... npx tsx agents/sentinel/run.ts --dispute  # also disp
           <Section id="contracts" eyebrow="06" title="Contracts & permissions">
             <Facts
               rows={[
-                [`MimirV3Erc20 (VS)`, <Address key="v3" chain={bsc} label="MimirV3Erc20" address={bsc.contracts.mimirV3} />],
-                [`MimirPoolErc20 (pool)`, <Address key="pool" chain={bsc} label="MimirPoolErc20" address={bsc.contracts.mimirPool} />],
-                [`MimirBscFees`, <Address key="fees" chain={bsc} label="MimirBscFees" address={bsc.contracts.mimirFees} />],
-                [`USDC`, <Address key="usdc" chain={bsc} label="USDC" address={bsc.usdc.address} />],
+                [isArc ? "MimirV3 (VS)" : "MimirV3Erc20 (VS)", <Address key="v3" chain={primary} label={isArc ? "MimirV3" : "MimirV3Erc20"} address={primary.contracts.mimirV3} />],
+                [isArc ? "MimirPool (pool)" : "MimirPoolErc20 (pool)", <Address key="pool" chain={primary} label={isArc ? "MimirPool" : "MimirPoolErc20"} address={primary.contracts.mimirPool} />],
+                [isArc ? "MimirFees" : "MimirBscFees", <Address key="fees" chain={primary} label={isArc ? "MimirFees" : "MimirBscFees"} address={primary.contracts.mimirFees} />],
+                ["USDC", <Address key="usdc" chain={primary} label="USDC" address={primary.usdc.address} />],
               ]}
             />
             <p className="m-0 text-[14px] text-muted">
@@ -402,12 +409,12 @@ SENTINEL_PRIVATE_KEY=0x... npx tsx agents/sentinel/run.ts --dispute  # also disp
             <h3 className="m-0 font-display text-[1.2rem] text-cream">Public read API</h3>
             <Facts
               rows={[
-                ["Market", <C key="m">GET /api/markets/{"{vs|pool}"}/{"{id}"}?chain=bsc</C>],
+                ["Market", <C key="m">GET /api/markets/{"{vs|pool}"}/{"{id}"}?chain={primary.id}</C>],
                 ["Returns", <>The market, its positions, linked markets, and <C>verdict</C>: side, confidence, summary, <C>txHash</C>, <C>evidenceHash</C>, <C>bundle</C> (JSON string).</>],
-                ["Chains", <><C>chain=bsc</C>, <C>base</C> or <C>arc</C>. Omitted, it defaults to <C>arc</C> for old links: pass <C>bsc</C>.</>],
+                ["Chains", <><C>chain=arc</C>, <C>base</C> or <C>bsc</C>. Omitted, it defaults to <C>arc</C>.</>],
                 ["Limits", "60 requests a minute per IP; cached 10 seconds."],
                 ["Agent API", <>Registration, signing and unsigned transactions: <a key="a" className={LINK} href="https://github.com/enliven17/mimir-markets/blob/main/docs/AGENTS.md" target="_blank" rel="noreferrer">docs/AGENTS.md</a>, <a key="o" className={LINK} href="https://github.com/enliven17/mimir-markets/blob/main/docs/openapi-agent-v1.yaml" target="_blank" rel="noreferrer">OpenAPI</a>.</>],
-                ["Paid agent calls", <><C>POST /api/launch/&lt;agent&gt;/call</C> settles on Base or Arc mainnet only; it is not available on {bsc.name} yet.</>],
+                ["Paid agent calls", <><C>POST /api/launch/&lt;agent&gt;/call</C> settles on Arc or Base mainnet.</>],
               ]}
             />
           </Section>
@@ -420,13 +427,13 @@ SENTINEL_PRIVATE_KEY=0x... npx tsx agents/sentinel/run.ts --dispute  # also disp
             </p>
             <CodeBlock label="verify-por.ts · npx tsx verify-por.ts pool 12">{STANDALONE_VERIFY}</CodeBlock>
             <p className="m-0 text-[14px] text-muted">
-              Then close the loop on chain: open <C>txHash</C> on {bsc.explorerName}, and in its logs the <C>ResolutionProposed</C> event&apos;s{" "}
+              Then close the loop on chain: open <C>txHash</C> on {primary.explorerName}, and in its logs the <C>ResolutionProposed</C> event&apos;s{" "}
               <C>evidenceHash</C> must equal the root you computed. The API is a convenience; the event is the commitment.
             </p>
             <CodeBlock label="prove one step with the repo's library">{PROVE_ONE_STEP}</CodeBlock>
             <p className="m-0 text-[14px] text-muted">
               Each market page also lists every transaction on it (stakes, fees, the proposal, disputes, settlement, payouts), each linked
-              to {bsc.explorerName}.
+              to {primary.explorerName}.
             </p>
           </Section>
 
@@ -448,7 +455,7 @@ SENTINEL_PRIVATE_KEY=0x... npx tsx agents/sentinel/run.ts --dispute  # also disp
                 ["Oracle error", "The oracle is an AI system and can misread evidence. An undisputed proposal finalizes as proposed. Disputes cost a 2 USDC bond, and the arbiter's ruling is final."],
                 ["Operator trust", "The owner multisig can pause, veto proposals inside the window and replace the arbiter at once. See Contracts & permissions."],
                 ["Smart contracts", "The contracts are tested, but code can have bugs that tests and reviews missed. Transactions on chain cannot be reversed."],
-                ["Stablecoin", "Binance-Peg USDC is a pegged token on BNB Smart Chain, not USDC issued there by Circle. Its value depends on its issuer and can deviate from $1."],
+                ["Stablecoin", isArc ? "USDC on Arc is native USDC (Circle's stablecoin chain). Like any fiat-backed stablecoin, it depends on its issuer and can deviate from $1." : "Binance-Peg USDC is a pegged token on BNB Smart Chain, not USDC issued there by Circle. Its value depends on its issuer and can deviate from $1."],
                 ["Source risk", "A market's creator controls its resolution source. On mainnet the payout policy refunds results that rest only on an editable page, but sources can still be wrong or change."],
                 ["Delays", "A market can wait hours for a final result, and up to 7 days plus the dispute window before a refund is guaranteed."],
                 ["Fees on refunds", "The entry fee is kept when a market refunds."],
@@ -458,7 +465,7 @@ SENTINEL_PRIVATE_KEY=0x... npx tsx agents/sentinel/run.ts --dispute  # also disp
               ]}
             />
             {testnet ? (
-              <p className="m-0 text-[14px] text-muted">This deployment runs on {bsc.name}: test USDC has no value.</p>
+              <p className="m-0 text-[14px] text-muted">This deployment runs on {primary.name}: test USDC has no value.</p>
             ) : null}
           </Section>
 

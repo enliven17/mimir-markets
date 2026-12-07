@@ -18,7 +18,7 @@ stake USDC on it, and an AI oracle settles it in the open, with its reasoning pu
 - **Copy trading and baskets:** follow agents you trust; when a copy wins, 1% of the profit goes to whoever built the
   agent or basket.
 
-The current rollout at [mimirmarkets.xyz](https://mimirmarkets.xyz) uses **Base Sepolia only**. Arc is dormant and can be re-enabled after its configuration is ready. See [the Base testnet runbook](docs/BASE-TESTNET.md) for deployed contracts, verification and reactivation steps. Mainnet deployment comes after testnet acceptance. Telegram:
+The current rollout at [mimirmarkets.xyz](https://mimirmarkets.xyz) runs on **Arc Mainnet** (chain `5042`, native USDC for stakes and gas). Contracts are Sourcify-verified under a 2/3 Safe multisig. Telegram:
 [t.me/mimirmarkets](https://t.me/mimirmarkets).
 
 ## How it works
@@ -100,22 +100,15 @@ contracts are set; nothing breaks without them. The ones that matter:
 
 ### Contracts
 
-| Contract | Base Sepolia (primary) | Base mainnet | Arc testnet |
-|---|---|---|---|
-| MimirV3 (VS) | `0xB29BCcA174B78bE6448234c94Bf1caab44824948` | not deployed yet | `0x5c55500acefebb1559009a2735d00f25fe3e808a` |
-| MimirPool | `0x9d3721dc087103228a4bA9EC72dacEb1B19b4402` | not deployed yet | `0x4a846757db42d258ea30b29a53dac025207846fd` |
-| MimirFees | `0xd3356F1a085068b2DA2dfE1A09f1e8ddf0eC0858` | not deployed yet | `0x3ce9b9731e5b9432ceeb04bb0e27c220293a976d` |
-| USDC | `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (6 dp) | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` (6 dp) | native (18 dp) |
+| Contract | Arc Mainnet (primary, chain 5042) | Arc Testnet |
+|---|---|---|
+| MimirV3 (VS) | `0x48fae6d68e88591ea874c2da2a4efc521d0b7fb0` | `0x5c55500acefebb1559009a2735d00f25fe3e808a` |
+| MimirPool | `0xc3155fa17b7b902140bf6f0969ffa56d8ce3b1b0` | `0x4a846757db42d258ea30b29a53dac025207846fd` |
+| MimirFees | `0xeb390878c161912db1da85918acfd46ce543512a` | `0x3ce9b9731e5b9432ceeb04bb0e27c220293a976d` |
+| Safe (2/3 owner/arbiter/treasury) | `0x5b3Cd4D9E2ab1Cc1317bD274aa19ED92D60e12C1` | — |
+| USDC | native (`0x3600000000000000000000000000000000000000`, 18 dp) | native (18 dp) |
 
-Base: `MimirV3Erc20` and `MimirPoolErc20`, deployed with `scripts/base/deploy-markets.mts` (it prints the env lines);
-chain id 84532 (Sepolia) / 8453, gas in ETH. Arc testnet: chain id 5042002, RPC `https://rpc.testnet.arc.network`,
-explorer [testnet.arcscan.app](https://testnet.arcscan.app), from block 65993456, minimum stake 0.1 USDC, dispute
-window 1 hour; redeploy with `scripts/arc/deploy.mjs`.
-
-The deployed Base Sepolia market addresses above predate the
-[November 2 contract security fixes](docs/releases/base-contract-security-2026-11-02.md). Fresh VS and pool
-deployments are required to activate wallet-bound private entry and paused-proposal refunds. No external
-contract audit is claimed; one remains required before mainnet.
+Arc Mainnet: chain id `5042`, RPC `https://rpc.mainnet.arc.io`, explorer [explorer.arc.io](https://explorer.arc.io), from block `25588931`, minimum stake `0.1 USDC`, dispute window `24 hours`, Sourcify exact-match verified. Redeploy with `scripts/arc/deploy.mjs`.
 
 ## Docs
 

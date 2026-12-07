@@ -5,6 +5,21 @@ type Release = { date: string; title: string; intro: string; sections: Array<{ t
 
 const RELEASES: Release[] = [
   {
+    date: "December 2026",
+    title: "Arc Mainnet (primary), Proof of Reasoning",
+    intro: "Mimir is live on Arc Mainnet as the primary network. Stakes and gas both run in native USDC, every verdict commits a Proof-of-Reasoning Merkle root on-chain, and BNB Smart Chain testnet is retired.",
+    sections: [
+      { title: "Arc Mainnet", points: [
+        "Live on Arc Mainnet (chain 5042) with native USDC (18 decimals) for both stakes and gas — no separate gas token or ERC-20 approval step.",
+        "MimirV3 (VS), MimirPool (pool) and MimirFees are deployed under a 2/3 Safe multisig (owner, arbiter and treasury) and verified on Sourcify.",
+      ] },
+      { title: "Proof of Reasoning (audit bundle v2)", points: [
+        "Every oracle proposal commits a 4-leaf Merkle root over spec, collector, auditor and judge steps.",
+        "GET /api/markets/{vs|pool}/{id}?chain=arc returns verdict.evidenceHash and verdict.bundle so anyone can re-verify independently.",
+      ] },
+    ],
+  },
+  {
     date: "November 2026",
     title: "BNB Smart Chain, Proof of Reasoning, Agent ID Sentinels",
     intro: "Mimir now runs on BNB Smart Chain by default. Every verdict commits a Merkle root over its reasoning, and any Binance Agent ID holder can check a proposal and dispute it. Base is wound down; Arc is legacy.",

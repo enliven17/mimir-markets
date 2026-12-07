@@ -33,15 +33,21 @@ const bscChain = (
     : { ...bscTestnet, rpcUrls: { default: { http: bscMarkets.rpcUrls } } }
 ) as unknown as Chain;
 
-const wagmiChains: [Chain, ...Chain[]] = MARKET_CHAINS.chains.bsc.enabled
+const wagmiChains: [Chain, ...Chain[]] = MARKET_CHAINS.chains.arc.enabled && MARKET_CHAINS.defaultChain === "arc"
   ? [
-      bscChain,
+      arc,
       ...(MARKET_CHAINS.chains.base.enabled ? (sepolia ? [sepolia, baseChain] : [baseChain]) : []),
-      ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : []),
+      ...(MARKET_CHAINS.chains.bsc.enabled ? [bscChain] : []),
     ]
-  : sepolia
-    ? [sepolia, baseChain, ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : [])]
-    : [baseChain, ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : [])];
+  : MARKET_CHAINS.chains.bsc.enabled
+    ? [
+        bscChain,
+        ...(MARKET_CHAINS.chains.base.enabled ? (sepolia ? [sepolia, baseChain] : [baseChain]) : []),
+        ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : []),
+      ]
+    : sepolia
+      ? [sepolia, baseChain, ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : [])]
+      : [baseChain, ...(MARKET_CHAINS.chains.arc.enabled ? [arc] : [])];
 
 const wagmiTransports = Object.fromEntries([
   ...(MARKET_CHAINS.chains.bsc.enabled ? [[bscChain.id, http(bscMarkets.rpcUrl)]] : []),
