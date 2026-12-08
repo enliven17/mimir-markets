@@ -448,22 +448,32 @@ contract MimirV3Erc20 {
     }
 
     // ── Admin ─────────────────────────────────────────────────────────────────
+    function _checkTimelock(uint256 eta) private view {
+        if (eta == 0) revert NothingQueued();
+        if (block.timestamp < eta) revert Timelocked();
+    }
+
+    function _checkOracleCandidate(address next) private view {
+        if (next == owner || next == arbiter || next == feeRecipient || next == auditAgent) revert RoleCollision();
+    }
+
     /// Queue a new oracle, installable after ORACLE_TIMELOCK_SECONDS, so a
     /// compromised owner key cannot make itself the settler and resolve open
     /// markets before anyone notices.
     function queueOracle(address _oracle) external onlyOwner {
         if (_oracle == address(0)) revert ZeroOracle();
-        if (_oracle == owner || _oracle == arbiter || _oracle == feeRecipient) revert RoleCollision();
+        _checkOracleCandidate(_oracle);
         pendingOracle = _oracle;
         pendingOracleEta = block.timestamp + ORACLE_TIMELOCK_SECONDS;
         emit OracleChangeQueued(_oracle, pendingOracleEta);
     }
 
-    /// Emergency: the oracle loses its power at once (no claim can be proposed). A
-    /// replacement still goes through queueOracle and the timelock.
+    /// Emergency: the oracle loses its power at once and any queued replacement is cleared.
     function revokeOracle() external onlyOwner {
         emit OracleChanged(oracle, address(0));
         oracle = address(0);
+        pendingOracle = address(0);
+        pendingOracleEta = 0;
     }
 
     /// The arbiter is the owner's choice (often the same multisig), never the oracle.
@@ -475,14 +485,13 @@ contract MimirV3Erc20 {
     }
 
     function _checkAuditCollision(address next) internal view {
-        if (next != address(0) && next == auditAgent) revert RoleCollision();
+        if (next == auditAgent || next == oracle) revert RoleCollision();
     }
 
     /// Queue a new arbiter, installable after ORACLE_TIMELOCK_SECONDS (anyone executes): the owner cannot swap the
     /// dispute judge mid-window. Queuing again replaces the pending one; queuing the current arbiter cancels in effect.
     function setArbiter(address next) external onlyOwner {
         if (next == address(0)) revert ZeroAddress();
-        if (next == oracle) revert RoleCollision();
         _checkAuditCollision(next);
         pendingArbiter = next;
         pendingArbiterEta = block.timestamp + ORACLE_TIMELOCK_SECONDS;
@@ -490,10 +499,8 @@ contract MimirV3Erc20 {
     }
 
     function executeArbiter() external {
+        _checkTimelock(pendingArbiterEta);
         address next = pendingArbiter;
-        if (pendingArbiterEta == 0) revert NothingQueued();
-        if (block.timestamp < pendingArbiterEta) revert Timelocked();
-        if (next == oracle) revert RoleCollision();
         _checkAuditCollision(next);
         emit ArbiterChanged(arbiter, next);
         arbiter = next;
@@ -517,11 +524,11 @@ contract MimirV3Erc20 {
 
     /// Permissionless once the timelock has elapsed, like executeFeeRecipient.
     function executeOracle() external {
-        if (pendingOracleEta == 0) revert NothingQueued();
-        if (block.timestamp < pendingOracleEta) revert Timelocked();
-        _checkAuditCollision(pendingOracle);
-        emit OracleChanged(oracle, pendingOracle);
-        oracle = pendingOracle;
+        _checkTimelock(pendingOracleEta);
+        address next = pendingOracle;
+        _checkOracleCandidate(next);
+        emit OracleChanged(oracle, next);
+        oracle = next;
         pendingOracle = address(0);
         pendingOracleEta = 0;
     }
@@ -560,6 +567,7 @@ contract MimirV3Erc20 {
     // ── Fee recipient (timelocked) ────────────────────────────────────────────
     function queueFeeRecipient(address next) external onlyOwner {
         if (next == address(0)) revert ZeroRecipient();
+        _checkAuditCollision(next);
         pendingFeeRecipient = next;
         pendingFeeRecipientEta = block.timestamp + FEE_TIMELOCK_SECONDS;
         emit FeeRecipientQueued(next, pendingFeeRecipientEta);
@@ -574,8 +582,7 @@ contract MimirV3Erc20 {
 
     /// Permissionless once due: the owner cannot queue a change and then quietly withhold it.
     function executeFeeRecipient() external {
-        if (pendingFeeRecipientEta == 0) revert NothingQueued();
-        if (block.timestamp < pendingFeeRecipientEta) revert Timelocked();
+        _checkTimelock(pendingFeeRecipientEta);
         _checkAuditCollision(pendingFeeRecipient);
         emit FeeRecipientChanged(feeRecipient, pendingFeeRecipient);
         feeRecipient = pendingFeeRecipient;
@@ -819,41 +826,31 @@ contract MimirV3Erc20 {
         uint256 net = _takeEntry(id, a.stakeAmount);
         _checkCaps(net, net);
 
-        claims[id] = Claim({
-            creator:                  msg.sender,
-            question:                 a.question,
-            creatorPosition:          a.creatorPosition,
-            counterPosition:          a.counterPosition,
-            resolutionUrl:            a.resolutionUrl,
-            creatorStake:             net,
-            totalChallengerStake:     0,
-            reservedCreatorLiability: 0,
-            deadline:                 a.deadline,
-            state:                    ST_OPEN,
-            winnerSide:               SIDE_NONE,
-            resolutionSummary:        "",
-            confidence:               0,
-            category:                 bytes(a.category).length > 0 ? a.category : "custom",
-            parentId:                 a.parentId,
-            challengerCount:          0,
-            createdAt:                block.timestamp,
-            marketType:               bytes(a.marketType).length > 0 ? a.marketType : "binary",
-            oddsMode:                 isFixed ? "fixed" : "pool",
-            challengerPayoutBps:      payoutBps,
-            handicapLine:             a.handicapLine,
-            settlementRule:           a.settlementRule,
-            maxChallengers:           maxCh,
-            isPrivate:                a.isPrivate,
-            inviteKeyHash:            bytes32(0),
-            evidenceHash:             bytes32(0)
-        });
+        Claim storage c = claims[id];
+        c.creator = msg.sender;
+        c.question = a.question;
+        c.creatorPosition = a.creatorPosition;
+        c.counterPosition = a.counterPosition;
+        c.resolutionUrl = a.resolutionUrl;
+        c.creatorStake = net;
+        c.deadline = a.deadline;
+        c.category = bytes(a.category).length > 0 ? a.category : "custom";
+        c.parentId = a.parentId;
+        c.createdAt = block.timestamp;
+        c.marketType = bytes(a.marketType).length > 0 ? a.marketType : "binary";
+        c.oddsMode = isFixed ? "fixed" : "pool";
+        c.challengerPayoutBps = payoutBps;
+        c.handicapLine = a.handicapLine;
+        c.settlementRule = a.settlementRule;
+        c.maxChallengers = maxCh;
+        c.isPrivate = a.isPrivate;
 
         if (a.referrer != address(0)) {
             claimReferrer[id] = a.referrer;
             emit ReferrerSet(id, msg.sender, a.referrer);
         }
 
-        emit ClaimCreated(id, msg.sender, claims[id].category);
+        emit ClaimCreated(id, msg.sender, c.category);
     }
 
     // Rematch: a new claim inheriting fields from a parent. An internal call,
@@ -1149,7 +1146,7 @@ contract MimirV3Erc20 {
         uint256 cutoff = settlementCutoff[id];
         if (cutoff == 0) return (c.creatorStake, c.totalChallengerStake);
         if (c.createdAt >= cutoff) return (0, 0);
-        uint256 b;
+        uint256 b = 0;
         for (uint256 i; i < c.challengerCount; i++) {
             uint256 key = _chKey(id, i);
             if (_challengedAt[key] < cutoff) b += challengerStakes[key];
