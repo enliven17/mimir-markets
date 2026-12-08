@@ -367,6 +367,7 @@ contract MimirPoolErc20 {
     function acceptOwnership() external {
         if (msg.sender != pendingOwner) revert NotPendingOwner();
         if (block.timestamp < pendingOwnerEta) revert Timelocked();
+        if (msg.sender == oracle) revert RoleCollision();
         _checkAuditCollision(msg.sender);
         emit OwnershipTransferred(owner, msg.sender);
         owner = msg.sender;
@@ -382,10 +383,15 @@ contract MimirPoolErc20 {
         emit OracleChangeQueued(next, pendingOracleEta);
     }
 
-    /// Emergency: the oracle loses its power at once. A replacement still waits the timelock.
+    /// Emergency: the oracle loses its power at once and any queued replacement is cleared.
     function revokeOracle() external onlyOwner {
         emit OracleChanged(oracle, address(0));
         oracle = address(0);
+        if (pendingOracleEta != 0) {
+            emit OracleChangeCancelled(pendingOracle);
+            pendingOracle = address(0);
+            pendingOracleEta = 0;
+        }
     }
 
     /// Only grants bonded dispute admission. No settlement or administration authority.
@@ -451,15 +457,18 @@ contract MimirPoolErc20 {
     function executeOracle() external {
         if (pendingOracleEta == 0) revert NothingQueued();
         if (block.timestamp < pendingOracleEta) revert Timelocked();
-        _checkAuditCollision(pendingOracle);
-        emit OracleChanged(oracle, pendingOracle);
-        oracle = pendingOracle;
+        address next = pendingOracle;
+        if (next == owner || next == arbiter || next == feeRecipient) revert RoleCollision();
+        _checkAuditCollision(next);
+        emit OracleChanged(oracle, next);
+        oracle = next;
         pendingOracle = address(0);
         pendingOracleEta = 0;
     }
 
     function queueFeeRecipient(address next) external onlyOwner {
         if (next == address(0)) revert ZeroAddress();
+        if (next == oracle) revert RoleCollision();
         pendingFeeRecipient = next;
         pendingFeeEta = block.timestamp + TIMELOCK_SECONDS;
         emit FeeRecipientQueued(next, pendingFeeEta);
@@ -475,9 +484,11 @@ contract MimirPoolErc20 {
     function executeFeeRecipient() external {
         if (pendingFeeEta == 0) revert NothingQueued();
         if (block.timestamp < pendingFeeEta) revert Timelocked();
-        _checkAuditCollision(pendingFeeRecipient);
-        emit FeeRecipientChanged(feeRecipient, pendingFeeRecipient);
-        feeRecipient = pendingFeeRecipient;
+        address next = pendingFeeRecipient;
+        if (next == oracle) revert RoleCollision();
+        _checkAuditCollision(next);
+        emit FeeRecipientChanged(feeRecipient, next);
+        feeRecipient = next;
         pendingFeeRecipient = address(0);
         pendingFeeEta = 0;
     }

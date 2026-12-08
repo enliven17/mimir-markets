@@ -77,10 +77,13 @@ contract MimirFees {
     }
 
     /// Emergency: no ticket verifies any more, and the ones applied stop counting.
+    /// Also clears any queued signer so a permissionless executeSigner cannot reinstate one.
     function revokeSigner() external onlyOwner {
         emit SignerChanged(signer, address(0));
         signer = address(0);
         signerEpoch++;
+        pendingSigner = address(0);
+        pendingSignerEta = 0;
     }
 
     function queueSigner(address next) external onlyOwner {

@@ -393,11 +393,12 @@ contract MimirV3 {
         emit OracleChangeQueued(_oracle, pendingOracleEta);
     }
 
-    /// Emergency: the oracle loses its power at once (no claim can be proposed). A
-    /// replacement still goes through queueOracle and the timelock.
+    /// Emergency: the oracle loses its power at once and any queued replacement is cleared.
     function revokeOracle() external onlyOwner {
         emit OracleChanged(oracle, address(0));
         oracle = address(0);
+        pendingOracle = address(0);
+        pendingOracleEta = 0;
     }
 
     /// The arbiter is the owner's choice (often the same multisig), never the oracle.
@@ -410,7 +411,7 @@ contract MimirV3 {
 
     function _checkAuditCollision(address next) internal view {
         // Every caller has already established a nonzero role/caller address.
-        if (next == auditAgent) revert RoleCollision();
+        if (next == auditAgent || next == oracle) revert RoleCollision();
     }
 
     function setArbiter(address next) external onlyOwner {
@@ -439,9 +440,10 @@ contract MimirV3 {
     function executeOracle() external {
         if (pendingOracleEta == 0) revert NothingQueued();
         if (block.timestamp < pendingOracleEta) revert Timelocked();
-        _checkAuditCollision(pendingOracle);
-        emit OracleChanged(oracle, pendingOracle);
-        oracle = pendingOracle;
+        address next = pendingOracle;
+        if (next == owner || next == arbiter || next == feeRecipient || next == auditAgent) revert RoleCollision();
+        emit OracleChanged(oracle, next);
+        oracle = next;
         pendingOracle = address(0);
         pendingOracleEta = 0;
     }
@@ -480,6 +482,7 @@ contract MimirV3 {
     // ── Fee recipient (timelocked) ────────────────────────────────────────────
     function queueFeeRecipient(address next) external onlyOwner {
         if (next == address(0)) revert ZeroRecipient();
+        if (next == oracle) revert RoleCollision();
         pendingFeeRecipient = next;
         pendingFeeRecipientEta = block.timestamp + FEE_TIMELOCK_SECONDS;
         emit FeeRecipientQueued(next, pendingFeeRecipientEta);
@@ -1022,7 +1025,7 @@ contract MimirV3 {
         uint256 cutoff = settlementCutoff[id];
         if (cutoff == 0) return (c.creatorStake, c.totalChallengerStake);
         if (c.createdAt >= cutoff) return (0, 0);
-        uint256 b;
+        uint256 b = 0;
         for (uint256 i; i < c.challengerCount; i++) {
             uint256 key = _chKey(id, i);
             if (_challengedAt[key] < cutoff) b += challengerStakes[key];
